@@ -2,7 +2,7 @@
 
 ![juejin-skills 封面](assets/cover-juejin-skills-brand.png)
 
-> 掘金（juejin.cn）社区 Agent 技能包集合。当前包含**文章发布**（Playwright 登录与会话复用、分类/标签查询、本地图片自动上传掘金 CDN、草稿优先双标志防误发）与**掘金热榜**（公开只读，拉取最近最火的文章，支持分类筛选与条数控制）。后续会增加沸点、签到、文章下载等功能。
+> 掘金（juejin.cn）社区 Agent 技能包集合。当前包含**文章发布**（Playwright 登录与会话复用、分类/标签查询、本地图片自动上传掘金 CDN、草稿优先双标志防误发）、**掘金热榜**（公开只读，拉取最近最火的文章，支持分类筛选与条数控制）与**沸点发布**（短内容，可选话题/图片，预览确认后公开发布）。后续会增加签到、文章下载等功能。
 >
 > ⚠️ 本项目为社区工具，与掘金官方无关。
 
@@ -22,6 +22,7 @@
 - **草稿优先**：默认只创建草稿，把草稿链接交给用户确认格式后再公开发布
 - **双标志互锁**：`--publish` 与 `--yes` 必须同时出现才会公开发布，脚本内硬编码互锁，防止误发
 - **网页端改稿不丢失**：在掘金网页端改过草稿后，用 `--draft-id <草稿id> --publish --yes` 发布，跳过重建草稿，正文以网页端为准
+- **更新已有草稿**：`--draft-id <草稿id> --push-body` 用本地 md 覆盖已有草稿；默认止步展示覆盖范围，追加 `--yes` 确认后才写入（不可逆）
 
 ### 🔥 掘金热榜
 
@@ -30,6 +31,13 @@
 - 输出排名、标题、作者、热度值、浏览 / 点赞 / 收藏 / 评论数与文章链接
 - `--json` 输出结构化数据供 Agent / 管道消费；`--categories` 列出可用分类
 - 接口不返回文章摘要（故不提供摘要字段）；榜单实时性高，不做本地缓存
+
+### 💬 沸点发布
+
+- 一句话发一条掘金沸点（短内容），文本 10–1000 字，可选话题（`--topic` 纯数字 id）与本地图片（`--image`，走 ImageX 三段式传图）
+- **先预览后发布**：默认只回显内容、不发写请求；确认后追加 `--yes` 才公开发布（沸点无草稿态、不可撤回）
+- `--dry-run` 只打印请求体、不联网；文本也可来自 `.md`/`.txt` 文件（md 自动剥离 frontmatter）
+- 成功返回 `msg_id` 与沸点链接 `https://juejin.cn/pin/{msg_id}`；接口 `err_no != 0` 原样上报
 
 ### 🖼️ 本地图片自动上传
 
@@ -85,9 +93,11 @@ node scripts/install-hooks.mjs
   <tr><td nowrap><b>试算请求体</b></td><td><code>node scripts/publish.mjs article.md --dry-run</code>（不联网）</td></tr>
   <tr><td nowrap><b>公开发布</b></td><td><code>node scripts/publish.mjs article.md --publish --yes</code>（双标志缺一不可）</td></tr>
   <tr><td nowrap><b>发布网页端草稿</b></td><td><code>node scripts/publish.mjs article.md --draft-id &lt;草稿id&gt; --publish --yes</code>（跳过重建草稿，正文以网页端为准，md 仅提供分类/标签/摘要/封面）</td></tr>
+  <tr><td nowrap><b>更新已有草稿</b></td><td><code>node scripts/publish.mjs article.md --draft-id &lt;草稿id&gt; --push-body</code>（默认止步展示覆盖范围；追加 <code>--yes</code> 确认后才写入，本地正文覆盖网页端草稿，不可逆）</td></tr>
+  <tr><td nowrap><b>发沸点</b></td><td><code>node scripts/publish-pin.mjs "内容"</code>（默认预览止步）；确认后加 <code>--yes</code> 公开发布；可选 <code>--topic &lt;id&gt;</code>、<code>--image &lt;path&gt;</code>（多次）、<code>--dry-run</code></td></tr>
 </table>
 
-`publish.mjs` 可选参数：`--description "摘要"`、`--brief "摘要"`（legacy 别名）、`--category 前端`、`--tag "Vue.js,前端"`、`--cover <url>`、`--draft-id <草稿id>`（发布网页端草稿，跳过重建）、`--no-upload`（跳过图片自动上传）、`--require a,b`（本次自定义检查项）、`--no-frontmatter-check`（跳过检查）、`--strict-frontmatter`（缺失即中止）。
+`publish.mjs` 可选参数：`--description "摘要"`、`--brief "摘要"`（legacy 别名）、`--category 前端`、`--tag "Vue.js,前端"`、`--cover <url>`、`--draft-id <草稿id>`（指向已有草稿）、`--push-body`（配合 draft-id 用本地正文覆盖草稿，默认止步、`--yes` 确认后写入）、`--no-upload`（跳过图片自动上传）、`--require a,b`（本次自定义检查项）、`--no-frontmatter-check`（跳过检查）、`--strict-frontmatter`（缺失即中止）。
 
 ### 自然语言使用示例（Agent 内）
 
@@ -102,6 +112,7 @@ node scripts/install-hooks.mjs
 | 上传配图 | 「把这篇文章里的本地图片上传到掘金图床」 |
 | 存草稿 | 「把 ./article.md 存为掘金草稿，分类前端，标签 Vue.js」 |
 | 发布文章 | 「确认无误，发布这篇草稿到掘金」 |
+| 发沸点 | 「发一条掘金沸点：今天用 AI 写了个自动发布技能」 |
 
 ### 文章格式示例
 
@@ -172,7 +183,8 @@ juejin-skills/
     ├── hot.mjs              # 掘金热榜（公开只读，无需登录，支持分类/条数/JSON）
     ├── frontmatter.mjs      # frontmatter 解析/别名归一化/格式检查与报告（纯函数 + CLI）
     ├── upload-images.mjs    # ImageX 三段式传图 + 正文改写（纯函数可复用）
-    └── publish.mjs          # 元信息检查 + 图片自动上传 + 草稿/发布（双标志互锁）
+    ├── publish.mjs          # 元信息检查 + 图片自动上传 + 草稿/发布（双标志互锁）
+    └── publish-pin.mjs      # 沸点发布（可选话题/图片，预览 + --yes 确认闸门）
 ```
 
 ## 🔧 技术细节

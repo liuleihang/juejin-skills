@@ -2,26 +2,26 @@
 name: juejin-skills
 display_name: 掘金社区技能包
 display_name_en: Juejin Community Skill Pack
-description: 掘金社区技能包集合。功能点：文章发布（本地 Markdown 一键发布/存草稿、本地图片自动上传掘金图床、分类/标签查询）、掘金热榜（最近最火的文章，支持综合/分类筛选与条数控制）；后续会增加：沸点、签到、文章下载等功能。当用户要发布文章到掘金、存掘金草稿、上传配图到掘金图床、登录掘金账号、查询掘金分类标签、查看掘金热榜或热门文章时使用。
-description_zh: 掘金社区技能包集合。当前包含文章发布：本地 Markdown 一键发布/存草稿、本地图片自动上传掘金图床、分类/标签查询、草稿优先双标志防误发；以及掘金热榜：公开只读，拉取最近最火的文章，支持分类筛选与条数控制。后续会增加沸点、签到、文章下载等功能。
-description_en: "A collection of Juejin (juejin.cn) community skills. Currently includes article publishing: one-click publish/draft from local Markdown, automatic local-image upload to Juejin CDN, category/tag lookup, and draft-first publishing with double confirmation; and the Juejin hot list: public read-only, fetch the most popular articles with category filter and limit. More features such as Boiling Points, check-in and article download are coming soon."
+description: 掘金社区技能包集合。功能点：文章发布（本地 Markdown 一键发布/存草稿、本地图片自动上传掘金图床、分类/标签查询）、掘金热榜（最近最火的文章，支持综合/分类筛选与条数控制）、掘金沸点发布（短内容，可选话题/图片，预览确认后公开发布）；后续会增加：签到、文章下载等功能。当用户要发布文章到掘金、存掘金草稿、上传配图到掘金图床、登录掘金账号、查询掘金分类标签、查看掘金热榜或热门文章、发一条掘金沸点/动态时使用。
+description_zh: 掘金社区技能包集合。当前包含文章发布：本地 Markdown 一键发布/存草稿、本地图片自动上传掘金图床、分类/标签查询、草稿优先双标志防误发；掘金热榜：公开只读，拉取最近最火的文章，支持分类筛选与条数控制；掘金沸点发布：短内容可选话题/图片，先预览、确认后公开发布。后续会增加签到、文章下载等功能。
+description_en: "A collection of Juejin (juejin.cn) community skills. Currently includes article publishing: one-click publish/draft from local Markdown, automatic local-image upload to Juejin CDN, category/tag lookup, and draft-first publishing with double confirmation; the Juejin hot list: public read-only, fetch the most popular articles with category filter and limit; and Juejin boiling-point publishing: short posts with optional topic/images, preview then publish after confirmation. More features such as check-in and article download are coming soon."
 allowed-tools: Bash
-version: 1.4.0
+version: 1.5.0
 author: Hone
 examples_zh:
   - "把 ./article.md 存为掘金草稿，分类前端，标签 Vue.js"
-  - "把这篇文章里的本地图片上传到掘金图床"
+  - "发一条掘金沸点：今天用 AI 写了个自动发布技能"
   - "看看今天掘金热榜前 10 篇文章"
 examples_en:
   - "Save ./article.md as a Juejin draft, category 前端, tags Vue.js"
-  - "Upload the local images in this article to Juejin image host"
+  - "Post a Juejin boiling point: just built an AI auto-publisher"
   - "Show me today's top 10 Juejin hot articles"
 agent_created: true
 ---
 
 # Juejin Skills — 掘金社区技能包
 
-当前包含**文章发布**与**掘金热榜**：将 Markdown 文章发布到掘金（juejin.cn），或拉取掘金最近最火的文章。掘金无官方公开 API，本 skill 通过社区抓包核实的 Web 接口实现；发文需 Cookie 鉴权并采用**草稿优先**安全策略，热榜为公开只读接口、无需登录。后续会增加沸点、签到、文章下载等功能。
+当前包含**文章发布**、**掘金热榜**与**沸点发布**：将 Markdown 文章发布到掘金（juejin.cn）、拉取掘金最近最火的文章、或发一条沸点短内容。掘金无官方公开 API，本 skill 通过社区抓包核实的 Web 接口实现；发文需 Cookie 鉴权并采用**草稿优先**安全策略，沸点采用**预览 + 确认后发布**安全策略，热榜为公开只读接口、无需登录。后续会增加签到、文章下载等功能。
 
 > 本项目为社区工具，与掘金官方无关。
 
@@ -43,7 +43,8 @@ agent_created: true
   "sessionDirName": ".juejin",
   "defaults": { "category": "前端", "briefMin": 50, "briefMax": 100 },
   "imageUpload": { "maxSizeMb": 5, "uploadGapMs": 300 },
-  "frontmatter": { "enabled": true, "strict": false }
+  "frontmatter": { "enabled": true, "strict": false },
+  "pin": { "minLength": 10, "maxLength": 1000 }
 }
 ```
 
@@ -78,6 +79,17 @@ agent_created: true
 | 试算请求体 | `node scripts/publish.mjs article.md --dry-run`（不联网） |
 | **公开发布** | `node scripts/publish.mjs article.md --publish --yes`（双标志缺一不可） |
 | **发布网页端草稿** | `node scripts/publish.mjs article.md --draft-id <草稿id> --publish --yes`（**跳过重建草稿**，正文以网页端为准，md 仅提供分类/标签/摘要/封面） |
+| **更新已有草稿** | `node scripts/publish.mjs article.md --draft-id <草稿id> --push-body`（默认止步展示覆盖范围；用户明确确认后追加 `--yes` 才写入。本地正文覆盖网页端草稿，**不可逆**） |
+| **发沸点** | `node scripts/publish-pin.mjs "内容"`（默认预览止步，不发写请求）；确认后加 `--yes` 公开发布；可选 `--topic <id>`、`--image <path>`（多次）、`--dry-run` |
+
+## 沸点发布
+
+- **触发词**：「发个沸点」「发布掘金动态」「帮我发一条掘金沸点：……」。
+- **命令**：`node scripts/publish-pin.mjs "内容" [--topic <话题id>] [--image <本地图片路径> ...] [--yes] [--dry-run]`；文本也可由位置参数给 `.md`/`.txt` 文件（md 自动剥离 frontmatter）或用 `--content "文本"` 显式给出。
+- **内容校验**：10–1000 字（下限对应 `err_no=2002`，上限用户实测确认）；`--topic` 须纯数字 id；`--image` 复用 F1 的 ImageX 三段式上传到掘金图床后进 `pic_list`。
+- **确认闸门**：**默认只预览、不发写请求**；沸点公开发布无草稿态、不可撤回，Agent 必须先把内容/话题/图片数转述给用户、获明确确认后才追加 `--yes`；`--dry-run` 只打印请求体、不联网。
+- **输出**：成功打印 `msg_id` 与 `https://juejin.cn/pin/{msg_id}`（链接格式用户实测确认）；`err_no != 0` 原样上报。
+- **接口**：`POST https://api.juejin.cn/content_api/v1/short_msg/publish`（Cookie 鉴权，body 含 `content` / `topic_id?` / `sync_to_org` / `pic_list[]`；2026-12-02 抓包核实）。
 
 ## 掘金热榜（无需登录）
 
@@ -103,7 +115,9 @@ agent_created: true
 
 - **草稿优先**：`--publish` 与 `--yes` 必须同时出现才会公开发布，这是脚本内的互锁，agent 不得诱导绕过；
 - **网页端改稿不被覆盖**：用户明确说改的是网页端草稿时，**禁止**用默认 `--publish --yes`（会先重建草稿、用本地 md 覆盖网页端正文）；必须改用 `--draft-id <草稿id> --publish --yes`。不确定改动在哪一侧时先问用户，不得靠文件 mtime 推断；
-- **单次一篇**：一次调用只处理一个文件，不做无人值守批量发布（频控与风控风险）；
+- **覆盖草稿先确认**：`--draft-id --push-body` 会用本地正文覆盖网页端草稿且**不可逆**（草稿无版本历史，`article_draft/detail` 返回 403 无法读回旧正文对比）。agent 必须先跑不带 `--yes` 的命令，把「将覆盖草稿 xxx（正文 N 字符，标题：…）」如实转述给用户，获得用户明确确认后才可加 `--yes` 重跑；不得自作主张加 `--yes`；
+- **沸点先预览后发**：`publish-pin.mjs` 默认止步、不发写请求；沸点公开发布**无草稿态、不可撤回**，Agent 必须先把内容 / 话题 / 图片数转述给用户、获明确确认后才可追加 `--yes`，不得自作主张；
+- **单次一篇**：一次调用只处理一个文件 / 一条沸点，不做无人值守批量发布（频控与风控风险）；
 - **凭据脱敏**：Cookie 只存 `~/.juejin/session.json`，日志、回复、截图中一律不得出现其内容；
 - **非官方接口**：掘金无公开 API 文档，接口可能变更；任何 `err_no != 0` 原样报告给用户，不要猜测重试策略之外的动作。
 
@@ -123,6 +137,7 @@ agent_created: true
 
 - 创建草稿：`POST https://api.juejin.cn/content_api/v1/article_draft/create`（✅ 已实测成功）
 - 发布文章：`POST https://api.juejin.cn/content_api/v1/article/publish`（入参 `draft_id`）
+- 发布沸点：`POST https://api.juejin.cn/content_api/v1/short_msg/publish`（✅ 2026-12-02 抓包核实；Cookie 鉴权，body `{content, topic_id?, sync_to_org:false, pic_list:[]}`；过短报 `err_no=2002`，返回 `data.msg_id`，链接 `https://juejin.cn/pin/{msg_id}`）
 - 会话校验：`GET https://api.juejin.cn/user_api/v1/user/get`（✅ 已实测成功）
 - 分类列表：`GET https://api.juejin.cn/tag_api/v1/query_category_briefs`（✅ 已实测成功）
 - 掘金热榜：`GET https://api.juejin.cn/content_api/v1/content/article_rank?category_id={id}&type=hot&aid=2608&spider=0`（✅ 2026-11-11 实机核实，公开免登录；`data[]` 含 `content.{content_id,title}`、`author.name`、`content_counter.{hot_rank,view,like,collect,comment_count}`；**不返回摘要**；综合榜 50 条）

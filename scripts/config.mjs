@@ -49,6 +49,10 @@ const DEFAULTS = {
         example: 'tags: [AI编程, Node.js]' },
     ],
   },
+  pin: {
+    minLength: 10,    // 对应 err_no=2002「沸点内容过少」；社区经验值
+    maxLength: 1000,  // 2026-12-02 用户实测确认的沸点文本上限
+  },
   imageUpload: {
     // 2026-10-23 Playwright 实测：字节 ImageX 三段式上传链路（旧单接口 images_upload/v1/create 已下线）
     genToken: 'https://api.juejin.cn/imagex/v2/gen_token',
@@ -78,6 +82,7 @@ function loadUserConfig() {
     merged.tagCache = { ...DEFAULTS.tagCache, ...(raw.tagCache || {}) };
     merged.hot = { ...DEFAULTS.hot, ...(raw.hot || {}) };
     merged.frontmatter = { ...DEFAULTS.frontmatter, ...(raw.frontmatter || {}) };
+    merged.pin = { ...DEFAULTS.pin, ...(raw.pin || {}) };
     return merged;
   } catch {
     return DEFAULTS; // 无配置文件时使用默认值
@@ -89,11 +94,14 @@ export const API_BASE = CFG.apiBase;
 
 export const ENDPOINTS = {
   draftCreate: `${API_BASE}/content_api/v1/article_draft/create`,
+  // 2026-11-17 网页端抓包实测：更新草稿可用；body 需含 id，另带 is_gfw/is_english/is_original/pics
+  draftUpdate: `${API_BASE}/content_api/v1/article_draft/update`,
   articlePublish: `${API_BASE}/content_api/v1/article/publish`,
   userGet: `${API_BASE}/user_api/v1/user/get`,
   categoryBriefs: `${API_BASE}/tag_api/v1/query_category_briefs`,
   tagList: `${API_BASE}/tag_api/v1/query_tag_list`, // 2026-10-23 实测：旧 query_category_tags 已下线
   articleRank: `${API_BASE}/content_api/v1/content/article_rank`, // 2026-11-11 实机核实：公开 GET，无需 Cookie
+  shortMsgPublish: `${API_BASE}/content_api/v1/short_msg/publish`, // 2026-12-02 抓包核实：沸点发布，需登录；链接 https://juejin.cn/pin/{msg_id}
 };
 
 // 部分端点对 UA 敏感，伪装成常规浏览器请求

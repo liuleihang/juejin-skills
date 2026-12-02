@@ -4,7 +4,9 @@
 //   node scripts/publish.mjs article.md --publish --yes       # 公开发布（必须双标志同时给出）
 //   node scripts/publish.mjs article.md --draft-id <草稿id> --publish --yes
 //         # 发布「网页端已改过的草稿」：跳过重建草稿，正文以网页端为准（md 仅提供分类/标签/摘要/封面）
-// 可选参数：--description "摘要" --brief "摘要"(legacy) --category 前端 --tag "Vue.js,前端" --cover <url> --dry-run --no-upload
+//   node scripts/publish.mjs article.md --draft-id <草稿id> --push-body
+//         # 用本地 md 覆盖已有草稿：默认只打印覆盖范围并止步；追加 --yes 才真正写入（不可逆）
+// 可选参数：--description "摘要" --brief "摘要"(legacy) --category 前端 --tag "Vue.js,前端" --cover <url> --dry-run --no-upload --push-body
 //          --require a,b --no-frontmatter-check --strict-frontmatter
 // 优先级：CLI 参数 > 文章 frontmatter > config 默认值（~/.juejin/config.json）
 import fs from 'node:fs';
@@ -35,6 +37,7 @@ function parseArgs(argv) {
     else if (a === '--category') args.category = argv[++i];
     else if (a === '--cover') args.cover = argv[++i];
     else if (a === '--draft-id') args.draftId = argv[++i];
+    else if (a === '--push-body') args.pushBody = true; // 本地正文覆盖已有草稿（需 --draft-id，默认止步等 --yes 确认）
     else if (a === '--tag') args.tags = (args.tags || []).concat(String(argv[++i]).split(','));
     else if (a === '--no-upload') args.noUpload = true; // 跳过本地图片自动上传
     else args._.push(a);
@@ -75,13 +78,17 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const file = args._[0];
   if (!file) {
-    console.error('用法：node scripts/publish.mjs <article.md> [--publish --yes] [--draft-id <草稿id>] [--description 摘要] [--brief 摘要] [--category 前端] [--tag "A,B"] [--cover url] [--dry-run] [--no-upload] [--require a,b] [--no-frontmatter-check] [--strict-frontmatter]');
+    console.error('用法：node scripts/publish.mjs <article.md> [--publish --yes] [--draft-id <草稿id>] [--push-body] [--description 摘要] [--brief 摘要] [--category 前端] [--tag "A,B"] [--cover url] [--dry-run] [--no-upload] [--require a,b] [--no-frontmatter-check] [--strict-frontmatter]');
     process.exit(1);
   }
 
-  // --draft-id：发布「网页端已改过的草稿」。默认流程每次都会先重建草稿，用本地 md
-  // 覆盖网页端修改；本模式跳过 draftCreate 与本地正文改写，正文完全以网页端草稿为准。
+  // --draft-id：指向已有草稿。默认（不带 --push-body）发布「网页端已改过的草稿」：
+  // 跳过 draftCreate 与本地正文改写，正文完全以网页端草稿为准。
+  // 加 --push-body 则反转方向：本地 md 正文（经图片上传改写）覆盖该草稿，需 --yes 确认后才写入。
   const useExistingDraft = Boolean(args.draftId);
+  if (args.pushBody && !useExistingDraft) {
+    throw new Error('--push-body 必须与 --draft-id <草稿id> 搭配使用');
+  }
   if (useExistingDraft && !/^\d+$/.test(String(args.draftId))) {
     throw new Error(`--draft-id 必须是纯数字草稿 id，收到：${args.draftId}`);
   }
@@ -127,8 +134,12 @@ async function main() {
     console.warn(`[publish] ⚠️ 摘要不足 ${CFG.defaults.briefMin} 字，掘金接口可能拒绝；建议用 --description 或 frontmatter 的 description 显式提供 ${CFG.defaults.briefMin}-${CFG.defaults.briefMax} 字摘要`);
   }
   if (useExistingDraft) {
-    console.log(`[publish] --draft-id 模式：跳过本地图片上传与正文改写，发布正文以网页端草稿 ${args.draftId} 为准`);
-    console.log('[publish] 本地 md 仅用于提供分类 / 标签 / 摘要 / 封面等元数据');
+    if (args.pushBody) {
+      console.log(`[publish] --push-body 模式：本地正文（含图片上传改写）将覆盖草稿 ${args.draftId}，分类/标签/摘要/封面也以本地 md 为准`);
+    } else {
+      console.log(`[publish] --draft-id 模式：跳过本地图片上传与正文改写，发布正文以网页端草稿 ${args.draftId} 为准`);
+      console.log('[publish] 本地 md 仅用于提供分类 / 标签 / 摘要 / 封面等元数据');
+    }
   }
 
   // 分类/标签 id 解析（缓存超期自动刷新；未命中强制刷新自愈一次，仍失败才报错）
@@ -170,7 +181,7 @@ async function main() {
   // 本地图片处理：默认自动上传到掘金图床并改写为 CDN 链接（--no-upload / --draft-id 跳过）
   let finalBody = body.trim();
   const locals = scanLocalImages(md, path.dirname(abs));
-  if (locals.length && !args.noUpload && !useExistingDraft) {
+  if (locals.length && !args.noUpload && (!useExistingDraft || args.pushBody)) {
     console.log(`[publish] 发现 ${locals.length} 个本地图片引用`);
     if (args.dryRun) {
       for (const im of locals) {
@@ -207,13 +218,28 @@ async function main() {
     theme_ids: [],
   };
 
+  // --push-body：更新已有草稿。id 与四个附加字段来自 2026-11-17 网页端抓包实测的 update 请求体。
+  if (args.pushBody) {
+    Object.assign(payload, { id: String(args.draftId), is_gfw: 0, is_english: 0, is_original: 1, pics: [] });
+  }
+
   if (args.dryRun) {
     console.log('[publish] --dry-run：以下为将提交的请求体（未发起网络请求）：');
-    if (useExistingDraft) {
+    if (args.pushBody) {
+      console.log(`[publish] --dry-run --push-body：将更新草稿 ${args.draftId}（不新建），实际写入需追加 --yes`);
+    } else if (useExistingDraft) {
       console.log(`[publish] --draft-id 模式：不会重建草稿，实际发布正文以网页端草稿 ${args.draftId} 为准`);
     }
     payload.mark_content = payload.mark_content.slice(0, 200) + ` ...(共 ${finalBody.length} 字符)`;
     console.log(JSON.stringify(payload, null, 2));
+    return;
+  }
+
+  // 覆盖确认闸门：--push-body 会用本地正文覆盖网页端草稿（不可逆，且 draft/detail 返回 403
+  // 无法先读旧正文对比），默认止步展示覆盖范围，与 --publish --yes 同款互锁模式。
+  if (args.pushBody && !args.yes) {
+    console.log(`[publish] ⚠️ 确认覆盖：草稿 ${args.draftId} 的网页端正文将被本地 md 覆盖（正文 ${finalBody.length} 字符，标题：${title}）`);
+    console.log('[publish] 已止步，未写入。确认无误请追加 --yes 重跑');
     return;
   }
 
@@ -225,7 +251,16 @@ async function main() {
   let draftId;
   if (useExistingDraft) {
     draftId = String(args.draftId);
-    console.log(`[publish] 复用网页端草稿：draft_id=${draftId}（跳过重建，网页端正文不会被本地文件覆盖）`);
+    if (args.pushBody) {
+      const upd = await api(ENDPOINTS.draftUpdate, { method: 'POST', body: payload, cookie });
+      if (!upd || upd.err_no !== 0) {
+        console.error(`[publish] 草稿更新失败：err_no=${upd && upd.err_no} err_msg=${upd && upd.err_msg}`);
+        process.exit(2);
+      }
+      console.log(`[publish] ✅ 草稿已更新（本地正文覆盖）：draft_id=${draftId}`);
+    } else {
+      console.log(`[publish] 复用网页端草稿：draft_id=${draftId}（跳过重建，网页端正文不会被本地文件覆盖）`);
+    }
     console.log(`[publish] 可在网页端查看：https://juejin.cn/editor/drafts/${draftId}`);
   } else {
     const draft = await api(ENDPOINTS.draftCreate, {
@@ -243,9 +278,11 @@ async function main() {
   // 第 2 步：公开发布（双标志互锁，缺一即止于草稿/预览）
   const publishPublicly = args.publish === true && args.yes === true;
   if (!publishPublicly) {
-    console.log(useExistingDraft
-      ? '[publish] 已止步于预览（默认安全策略）。确认网页端草稿无误后加 --publish --yes 公开发布。'
-      : '[publish] 已止步于草稿（默认安全策略）。确认无误后加 --publish --yes 公开发布。');
+    console.log(args.pushBody
+      ? '[publish] 草稿已更新（未公开发布）。需公开发布时追加 --publish 重跑（--push-body --publish --yes 可一次完成）。'
+      : useExistingDraft
+        ? '[publish] 已止步于预览（默认安全策略）。确认网页端草稿无误后加 --publish --yes 公开发布。'
+        : '[publish] 已止步于草稿（默认安全策略）。确认无误后加 --publish --yes 公开发布。');
     return;
   }
 
